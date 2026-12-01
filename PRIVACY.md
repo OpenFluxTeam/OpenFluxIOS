@@ -4,7 +4,7 @@
 
 ## English
 
-Effective November 27, 2026.
+Effective December 1, 2026.
 
 This policy covers the OpenFlux app for iOS. The data controller is **P. N. O. NETWORK EOOD** (Republic of Bulgaria). Questions about your data: pasckalottiger@yepez-network.cyou.
 
@@ -22,9 +22,13 @@ OpenFlux is a free, open-source client for an encrypted tunnel (VPN). Your devic
 
 Connection profiles, settings and the connection log are stored only on the phone: encryption keys in the iOS Keychain, the log in the app's memory. They are removed with the app.
 
-### Third-party sign-in (optional)
+### Third-party services as transports
 
-Some transports can use a third-party service (for example Yandex or Mail.ru) as the channel of the tunnel. For these the app offers to sign in to that service in an in-app browser. The service's session (cookies) is stored on the device. Only after your explicit consent, asked separately for each service, is the session passed to the server you connected, so that the server can use the same service. The app never sees or sends your password. You can revoke access by ending other sessions in that service's security settings. Those services see only encrypted packets of the tunnel and apply their own privacy policies.
+A profile can tell the app to carry the encrypted tunnel through a third-party collaboration service instead of a direct connection: rooms of cups.online or Avito Code, or a public Yandex document, board or Telemost conference that the owner of the server opened by link. The app joins it the way a guest with the link does. It does not sign in to any of these services, has no built-in browser, and does not read, keep or send any account, password, cookie or session of yours. Such a service sees your device's IP address and the encrypted packets of the tunnel, and applies its own privacy policy. With the Direct transport no third-party service is involved.
+
+### Your server's login
+
+When you use the "Свой сервер" or "Без сервера" wizard, you type the SSH or FTP login of your own server or hosting. It is used only to connect to that server from your phone and is not sent anywhere else.
 
 ### Exit address check
 
@@ -50,7 +54,7 @@ When this policy changes, the date above changes with it; the history of this fi
 
 ## Русский
 
-Редакция от 27 ноября 2026 г.
+Редакция от 1 декабря 2026 г.
 
 Политика относится к приложению OpenFlux для iOS. Оператор данных — **P. N. O. NETWORK EOOD** (Республика Болгария). Вопросы о данных: pasckalottiger@yepez-network.cyou.
 
@@ -68,9 +72,13 @@ OpenFlux — бесплатный клиент зашифрованного ту
 
 Профили подключений, настройки и журнал подключения хранятся только на телефоне: ключи шифрования — в Связке ключей iOS, журнал — в памяти приложения. Они удаляются вместе с приложением.
 
-### Вход в сторонние сервисы (необязательно)
+### Сторонние сервисы как транспорт
 
-Некоторые транспорты могут использовать сторонний сервис (например, Яндекс или Mail.ru) как канал туннеля. Для них приложение предлагает войти в этот сервис во встроенном браузере. Сессия сервиса (куки) хранится на устройстве. Только после вашего явного согласия, отдельно для каждого сервиса, сессия передаётся подключённому вами серверу, чтобы он мог использовать тот же сервис. Пароль приложение не видит и никуда не передаёт. Отозвать доступ можно, завершив сеансы на других устройствах в настройках безопасности сервиса. Эти сервисы видят только зашифрованные пакеты туннеля и применяют собственные политики конфиденциальности.
+Профиль может указать приложению вести зашифрованный туннель не прямым соединением, а через сторонний сервис совместной работы: комнаты cups.online или Avito Code либо публичный документ, доску или конференцию Телемоста Яндекса, которые владелец сервера открыл по ссылке. Приложение входит туда так же, как гость по ссылке. Оно не входит в аккаунты этих сервисов, в нём нет встроенного браузера, оно не читает, не хранит и не передаёт ваши аккаунты, пароли, куки и сессии. Такой сервис видит IP-адрес вашего устройства и зашифрованные пакеты туннеля и применяет собственную политику конфиденциальности. При транспорте Direct сторонние сервисы не участвуют.
+
+### Логин вашего сервера
+
+В мастерах «Свой сервер» и «Без сервера» вы вводите логин SSH или FTP своего сервера или хостинга. Он используется только для подключения к этому серверу с вашего телефона и больше никуда не передаётся.
 
 ### Проверка адреса выхода
 

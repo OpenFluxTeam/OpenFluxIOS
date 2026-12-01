@@ -4,165 +4,98 @@
 
 OpenFlux for iOS is a free, open-source VPN client. It encrypts the device's
 traffic and sends it to a server you run yourself, or to a server whose owner
-gave you a profile (an `openflux://` link or QR code). The app has no account,
-no purchases, no ads and no analytics, and it does not contact any server of
-the developer.
+gave you a profile (an `openflux://` link or a QR code).
 
 - **Support:** open an [issue](https://github.com/OpenFluxTeam/OpenFluxIOS/issues)
   or write to pasckalottiger@yepez-network.cyou.
 - **Privacy policy:** [PRIVACY.md](PRIVACY.md).
 - **License:** GPL-3.0-or-later, see [LICENSE](LICENSE).
 
-Where the code is:
+## Everything the app does
+
+This list is complete. The app has no other modes, no settings outside its own
+screens, and nothing that turns on by a date, a region, a server reply or a
+gesture.
+
+1. **VPN.** A packet tunnel (`NEPacketTunnelProvider`) carries the device's
+   traffic, encrypted on the phone with AES-256-GCM, to the server of the chosen
+   profile. It is turned on in the app, in Settings → VPN, or with the Control
+   Center switch (iOS 18).
+2. **Profiles.** A profile describes one server: its address or meeting place,
+   its transports and its encryption key. It is added from an `openflux://`
+   link, from a QR code (camera or a photo), or typed by hand, and can be shared
+   the same way. Keys are kept in the iOS Keychain.
+3. **Your own server.** The "Свой сервер" wizard connects to your VPS over SSH
+   with the login you type, installs the open-source OpenFlux server there and
+   makes its profile. It can later change the server's transports, update it or
+   remove it.
+4. **A server on web hosting.** The "Без сервера" wizard uploads the open-source
+   PHP version of the server to your own PHP hosting over FTP, with the login
+   you type.
+5. **Routing.** Chosen domains and addresses can go directly, outside the
+   tunnel; an optional built-in list does the same for Russian sites.
+6. **Checks.** Profile latency, the exit IP and a connection log that stays on
+   the device.
+
+## Transports
+
+The tunnel is always encrypted end to end between the phone and your server.
+What differs is the path the encrypted packets take:
+
+| Transport | Path |
+|---|---|
+| Direct | A TCP connection straight to your server's address |
+| cups.online | Rooms of the cups.online collaborative editor, created by your server |
+| Avito Code | Rooms of the Avito Code collaborative editor, created by your server |
+| Yandex Document, Yandex Board | A public document or board you created and opened for editing by link |
+| Yandex Telemost | A conference you created, joined by its invitation link |
+
+The relayed transports exist for networks where a direct connection to a server
+abroad does not work. The app joins the room, document or conference the same
+way a guest with the link does: **it never signs in to any of these services,
+has no built-in browser, and does not read, keep or send anyone's account,
+password, cookie or session.** The service sees the phone's IP address and
+encrypted packets, nothing else. A profile can list several transports; the app
+uses the first that works.
+
+These services are not affiliated with OpenFlux and have not endorsed it. Using
+them as a transport may be against their terms of use; that is the choice of the
+person who sets up the server.
+
+## What the app does not have
+
+- No account, registration or sign-in of any kind.
+- No purchases, subscriptions, prices, ads or links to anything paid.
+- No analytics, crash reporting or tracking, and no request to any server of
+  the developer.
+- No code downloaded after installation: the iOS build contains no script
+  engine, and the transports are the ones compiled in.
+- The transports that need an account of a third-party service (Mail.ru, MAX)
+  and the JavaScript transports of the desktop and Android clients are not in
+  the iOS build. A profile that carries one says so and uses its other
+  transports.
+
+## What the app contacts
+
+- The server of the profile, directly or through the transport listed above.
+- A DNS-over-TLS resolver for names that are opened directly (Yandex, Google or
+  Cloudflare by default; can be changed in Settings).
+- `api.ipify.org`, through the tunnel, to show the exit IP.
+- Your VPS over SSH or your hosting over FTP, only while you use a wizard.
+
+## Code
 
 | Path | What |
 |---|---|
 | `ios-app/` | The Xcode project: the app, the packet tunnel extension, the Control Center switch |
 | `iosUi/` | The iOS side of the interface (Kotlin/Native) |
-| `shared/` | The interface shared with the other clients (submodule, Compose Multiplatform) |
+| `shared/` | The interface shared with the desktop and Android clients (submodule, Compose Multiplatform) |
 | `core/` | The tunnel itself (submodule, Go) |
 
+`shared/` and `core/` also serve the desktop and Android clients, which have
+features the iOS app does not. Those parts are left out of the iOS binary at
+compile time: `buildExtras` and `serviceExtras` are `null` in the iOS source set
+of `shared/`, and the files built with `//go:build !ios` are not part of the iOS
+library of `core/`.
+
 To build the app: `./build_ios_app.sh` (Xcode, JDK 17, Go).
-
-The rest of this file describes the command-line tunnel the project grew from.
-
-# OpenFlux core
-
-Network stack research tool. TCP tunnel with pluggable transports.
-
-## Overview
-```
-Client (SOCKS5) --> Transport --> Exit Node --> Internet
-```
-
-## Requirements
-1. Golang v. 1.26.3+ - is required for building desktop client / exit node binary (openflux);
-2. Android Native Development Kit (NDK) v.27.0.12077973+ - is required for building Android client binary;
-3. XCode v. 26.6+ - is required for building iOS client binary;
-4. Linux VPS / VDS exit node.
-
-## Overview
-
-TCP packets are sent via Transport. Currently, there are two transports available:
-1. Yandex - sends packets via Yandex Docs cursor messages;
-2. Max - sends packets via WebRTC DataChannel.
-
-Client side runs a SOCKS5 proxy, exit node decapsulates and forwards packets to destination point.
-
-## Structure
-
-```
-OpenFlux/
-├── main.go                     # CLI entry (client / exit-node)
-├── export_ios.go               # cgo bridge for the iOS static library (build tag: ios)
-├── transport/
-│   ├── transport.go            # Transport interface
-│   ├── compressor.go           # Compression wrapper
-│   ├── yandex/                 # Yandex Docs backend
-│   └── oneme/                  # MAX Messenger backend
-├── tunnel/
-│   ├── tunnel.go               # TCP tunnel core
-│   ├── endpoint.go             # Virtual NIC
-│   └── rawsocket_{linux,darwin,windows}.go  # Raw socket (exit node), per-OS
-├── socks5/                     # SOCKS5 server
-├── network/                    # Checksums, packet parsing
-├── utils/                      # Logging
-├── ios-app/                    # SwiftUI iOS client (XcodeGen), links liboflux.a
-├── core/                       # OpenFlux core (submodule): liboflux.a is built from its mobile/ios
-├── build_ios.sh                # Build the iOS static library (liboflux.a) from core/
-├── build_ios_app.sh            # Build + archive + export the iOS app IPA
-└── build_android.sh            # Build the Android client binary
-```
-
-## Build (desktop client / exit-node binary)
-
-```bash
-go mod tidy
-go build -o openflux .
-```
-
-## Build for Android (client binary)
-```bash
-export ANDROID_NDK_HOME=<your Android NDK path>
-./build_android.sh
-```
-
-## Build for iOS (client library)
-The iOS library comes from the OpenFlux core in the `core/` submodule
-(`core/mobile/ios`): the same code the Android and desktop clients run, so the
-app speaks the Session, falls back to classic nodes, and reads links exactly as
-they do.
-```bash
-git submodule update --init core
-export XCODE_PATH="<your Xcode.app path>" # optional, defaults to /Applications/Xcode.app
-./build_ios.sh
-```
-
-## Usage
-
-### 1. Setting up exit node
-1. You must have root access on exit node machine;
-2. Only legacy Yandex document editor is supported (you can toggle this setting from the interface).
-
-The exit node's TCP connections live in a userspace stack (gvisor), so the
-kernel has no socket for them and would send an RST on every reply, tearing
-the tunnel down. That RST must be suppressed — but do it **scoped**, not
-host-wide. A blanket `-j DROP` on all outbound RSTs makes every closed port
-answer with silence (scanners see `filtered` instead of `closed`) and stops
-the host from resetting unrelated connections.
-
-Recommended (scoped to a dedicated egress IP):
-```bash
-# give the box a second/alias IP for the tunnel, e.g. 203.0.113.10
-sudo iptables -A OUTPUT -p tcp --tcp-flags RST RST -s 203.0.113.10 -j DROP
-sudo ./openflux --exit-node --local-ip 203.0.113.10 \
-    --url "YOUR_YANDEX_DOC_URL" --debug
-```
-Even cleaner: run the exit node in its own network namespace / container so the
-rule never touches the host's main services. Note that `-m owner --uid-owner`
-does **not** work here — the tunnel-breaking RSTs are generated by the kernel
-with no owning socket, so the owner match never fires.
-
-Host-wide fallback (only on a single-purpose box, understanding the trade-off):
-```bash
-sudo iptables -A OUTPUT -p tcp --tcp-flags RST RST -j DROP
-sudo ./openflux --exit-node --url "YOUR_YANDEX_DOC_URL" --debug
-```
-
-### 1. Setting up desktop client:
-
-Setup commands for desktop client:
-```bash
-./openflux --client --url "YOUR_YANDEX_DOC_URL" --socks5 :1080 --debug
-```
-
-Then set up SOCKS5 proxy in your browser at localhost:1080.
-
-## Flags
-
-| Flag          | Default             | Description                |
-|---------------|---------------------|----------------------------|
-| `--client`    |                     | Run as client              |
-| `--exit-node` |                     | Run as exit node           |
-| `--socks5`    | `:1080`             | SOCKS5 listen address      |
-| `--url`       | `https://localhost` | Document URL (Yandex Docs) |
-| `--maxToken`  | ``                  | Auth token (Max)           |
-| `--maxUid`    | ``                  | User ID (Max)              |
-| `--debug`     | `false`             | Enable verbose logging     |
-| `--transport` | `yandex`            | Select transport backend   |
-
-## Implementing custom transports
-
-You are free to implement the `Transport` interface from `transport/transport.go` and register your custom transport in main.go switch block.
-
-## License
-
-This project is licensed under the **GNU General Public License v3.0 or later**.
-See [LICENSE](LICENSE) for the full text.
-
-Third-party licenses are listed in [NOTICE](NOTICE).
-
-## Disclaimer
-
-Educational use only. Test on your own machines and networks.
-

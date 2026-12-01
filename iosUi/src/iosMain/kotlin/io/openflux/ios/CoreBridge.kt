@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
  * Android's Mobile.readShareLink / makeShareLink give it.
  */
 @OptIn(ExperimentalForeignApi::class)
-object IosCoreLinks : CoreLinks {
+internal object IosCoreLinks : CoreLinks {
     override suspend fun read(link: String): String = withContext(Dispatchers.IO) { call(link) { OpenFluxShareDecode(it) } }
 
     override suspend fun make(configJson: String): String = withContext(Dispatchers.IO) { call(configJson) { OpenFluxShareEncode(it) } }
