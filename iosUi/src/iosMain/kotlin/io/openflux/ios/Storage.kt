@@ -18,7 +18,7 @@ private val storeJson = Json { ignoreUnknownKeys = true; encodeDefaults = false 
  * is part of the model (as on Android and the desktop); the tunnel extension
  * gets it from the shared Keychain when it starts, never from these defaults.
  */
-class DefaultsProfiles(private val defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults) : ProfileRepository {
+internal class DefaultsProfiles(private val defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults) : ProfileRepository {
     private val key = "kmp.profiles"
     private val _profiles = MutableStateFlow(load())
     override val profiles: StateFlow<List<Profile>> = _profiles
@@ -42,7 +42,7 @@ class DefaultsProfiles(private val defaults: NSUserDefaults = NSUserDefaults.sta
     override fun newId(): String = NSUUID().UUIDString()
 }
 
-class DefaultsSettings(private val defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults) : SettingsRepository {
+internal class DefaultsSettings(private val defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults) : SettingsRepository {
     private val key = "kmp.settings"
     private val _settings = MutableStateFlow(
         ios(defaults.stringForKey(key)?.let { runCatching { storeJson.decodeFromString(AppSettings.serializer(), it) }.getOrNull() } ?: AppSettings()),
@@ -50,8 +50,8 @@ class DefaultsSettings(private val defaults: NSUserDefaults = NSUserDefaults.sta
     override val settings: StateFlow<AppSettings> = _settings
 
     /**
-     * What iOS never turns on, whatever an older build saved: JS transports (experimental) and developer mode
-     * (Platform.scriptsInApp / developerModeInApp, App Store 2.5.2 and 5.6).
+     * What an old build may have saved and this one does not have: JS transports ("experimental") and developer
+     * mode. The App Store build has no screen that turns either on; this keeps a restored backup from doing it.
      */
     private fun ios(s: AppSettings) = s.copy(experimental = false, developerMode = false)
 

@@ -20,65 +20,6 @@ enum Secrets {
     static let accessGroup = "H6KHCZK2RG.com.pnonetwork.openflux"
 
     private static let service = "openflux.encryption"
-    private static let captchaService = "openflux.captcha"
-    private static let captchaAccount = "cookies"
-
-    // MARK: - Captcha cookies
-    //
-    // Хранятся, а не передаются в живой транспорт, потому что капчу приходится
-    // проходить с ВЫКЛЮЧЕННЫМ туннелем: пакеты в мёртвый туннель — чёрная дыра,
-    // и страница капчи просто не грузится. Значит к моменту получения кук ядра
-    // может не быть вовсе, и они должны дожить до следующего старта.
-    // Keychain, а не UserDefaults: это, по сути, токен доступа.
-
-    static func captchaCookies() -> String? {
-        var q = captchaQuery()
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
-              let data = out as? Data, let s = String(data: data, encoding: .utf8), !s.isEmpty
-        else { return nil }
-        return s
-    }
-
-    @discardableResult
-    static func setCaptchaCookies(_ header: String) -> Bool {
-        let trimmed = header.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return SecItemDelete(captchaQuery() as CFDictionary) == errSecSuccess
-        }
-        guard let data = trimmed.data(using: .utf8) else { return false }
-        let q = captchaQuery()
-        if SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecSuccess {
-            return true
-        }
-        var add = q
-        add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
-    }
-
-    // MARK: - Куки входа в аккаунты
-    //
-    // Приложение (Kotlin UI, TunnelCookies) кладёт сюда хранилище кук ядра
-    // ({"тип URL": {имя: значение}}) с куками входа в Яндекс и Mail.ru для
-    // носителей профиля, который сейчас запускает. Расширение сливает его в
-    // свой файл хранилища до старта ядра.
-
-    static func accountCookieStore() -> String? {
-        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                kSecAttrService as String: "openflux.accounts",
-                                kSecAttrAccount as String: "cookiestore",
-                                kSecAttrAccessGroup as String: accessGroup]
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
-              let data = out as? Data, let s = String(data: data, encoding: .utf8), !s.isEmpty
-        else { return nil }
-        return s
-    }
 
     // MARK: - Диагностика расширения
     //
@@ -203,15 +144,6 @@ enum Secrets {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: profileID.uuidString,
-            kSecAttrAccessGroup as String: accessGroup,
-        ]
-    }
-
-    private static func captchaQuery() -> [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: captchaService,
-            kSecAttrAccount as String: captchaAccount,
             kSecAttrAccessGroup as String: accessGroup,
         ]
     }

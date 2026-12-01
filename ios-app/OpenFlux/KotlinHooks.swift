@@ -19,21 +19,6 @@ enum KotlinHooks {
         hooks.lastTunnelReport = { Secrets.neDiag() }
     }
 
-    /// The Swift UI's profiles as links for the Kotlin UI to import, once
-    /// (SwiftProfileMigration): the secret travels in the link as when sharing.
-    @MainActor
-    static func prepareMigration(_ store: ProfileStore) {
-        let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: "kmp.migrated") else { return }
-        let entries: [[String: Any]] = store.profiles.compactMap { p in
-            guard let link = ShareLink.encode(profile: p) else { return nil }
-            return ["name": p.name, "link": link, "selected": p.id == store.selected?.id]
-        }
-        guard let data = try? JSONSerialization.data(withJSONObject: entries),
-              let json = String(data: data, encoding: .utf8) else { return }
-        defaults.set(json, forKey: "kmp.migrate")
-    }
-
     // MARK: - Presenting over whatever is on screen
 
     private static func topController() -> UIViewController? {

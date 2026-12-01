@@ -14,8 +14,6 @@ import io.openflux.desktop.model.NodeWizardException
 import io.openflux.desktop.model.ServerProbe
 import io.openflux.desktop.model.SshTarget
 import io.openflux.desktop.model.YandexDocument
-import io.openflux.desktop.service.AccountException
-import io.openflux.desktop.service.Accounts
 import io.openflux.desktop.service.NodeWizardService
 import io.openflux.ios.core.OpenFluxFreeString
 import io.openflux.ios.core.OpenFluxNodeApply
@@ -26,7 +24,6 @@ import io.openflux.ios.core.OpenFluxNodeCreateCupsRooms
 import io.openflux.ios.core.OpenFluxNodeDisconnect
 import io.openflux.ios.core.OpenFluxNodeNewChannel
 import io.openflux.ios.core.OpenFluxNodePlan
-import io.openflux.ios.core.OpenFluxNodePushSignIn
 import io.openflux.ios.core.OpenFluxNodeRemove
 import io.openflux.ios.core.OpenFluxNodeSetTransports
 import io.openflux.ios.core.OpenFluxNodeShareLink
@@ -81,10 +78,11 @@ import platform.posix.getnameinfo
  * the wizard's own steps without a document still install a node.
  */
 @OptIn(ExperimentalForeignApi::class)
-class IosNodeWizard(private val accounts: Accounts) : NodeWizardService {
+internal class IosNodeWizard : NodeWizardService {
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Mutex()
-    override val documentPage: StateFlow<BrowserPage?> = accounts.page
+    // No built-in browser here: a document is a link the person pastes, never a page of a service.
+    override val documentPage: StateFlow<BrowserPage?> = MutableStateFlow(null)
 
     private var lineId = 0L
     private val _logs = MutableStateFlow<List<LogLine>>(emptyList())
@@ -106,8 +104,9 @@ class IosNodeWizard(private val accounts: Accounts) : NodeWizardService {
     }
 
     override suspend fun plan(channel: String, transports: List<NodeTransport>, withCookies: Boolean, autoUpdate: Boolean, mode: NodeMode): NodePlan {
-        val reply = call("nodePlan", "channel=$channel ${transports.names()} withCookies=$withCookies autoUpdate=$autoUpdate mode=${mode.cli}") {
-            OpenFluxNodePlan(channel.cstr, 0, transports.json().cstr, withCookies.c, autoUpdate.c, mode.cli.cstr)
+        // No sign-in ever goes to a node from this app: the core's iOS calls take none (withCookies, cookieHeader).
+        val reply = call("nodePlan", "channel=$channel ${transports.names()} autoUpdate=$autoUpdate mode=${mode.cli}") {
+            OpenFluxNodePlan(channel.cstr, 0, transports.json().cstr, autoUpdate.c, mode.cli.cstr)
         }
         return json.decodeFromJsonElement(NodePlan.serializer(), reply.getValue("plan"))
     }
@@ -124,7 +123,7 @@ class IosNodeWizard(private val accounts: Accounts) : NodeWizardService {
         call("nodeApply", "channel=${channel.id} ${transports.names()} port=$port autoUpdate=$autoUpdate mode=${mode.cli}") {
             OpenFluxNodeApply(
                 channel.id.cstr, transports.json().cstr, channel.key.cstr, port, autoUpdate.c,
-                sudoPassword.cstr, cookieHeader.cstr, mode.cli.cstr,
+                sudoPassword.cstr, mode.cli.cstr,
             )
         }
     }
@@ -149,14 +148,7 @@ class IosNodeWizard(private val accounts: Accounts) : NodeWizardService {
 
     override suspend fun setTransports(channel: String, transports: List<NodeTransport>, sudoPassword: String, cookieHeader: String, mode: NodeMode?): InstalledChannel {
         val reply = call("nodeSetTransports", "channel=$channel ${transports.names()} mode=${mode?.cli ?: "keep"}") {
-            OpenFluxNodeSetTransports(channel.cstr, transports.json().cstr, cookieHeader.cstr, sudoPassword.cstr, mode?.cli.orEmpty().cstr)
-        }
-        return json.decodeFromJsonElement(InstalledChannel.serializer(), reply.getValue("channel"))
-    }
-
-    override suspend fun pushSignIn(channel: String, transports: List<NodeTransport>, sudoPassword: String, cookieHeader: String): InstalledChannel {
-        val reply = call("nodePushSignIn", "channel=$channel ${transports.names()}") {
-            OpenFluxNodePushSignIn(channel.cstr, transports.json().cstr, cookieHeader.cstr, sudoPassword.cstr)
+            OpenFluxNodeSetTransports(channel.cstr, transports.json().cstr, sudoPassword.cstr, mode?.cli.orEmpty().cstr)
         }
         return json.decodeFromJsonElement(InstalledChannel.serializer(), reply.getValue("channel"))
     }
@@ -198,16 +190,11 @@ class IosNodeWizard(private val accounts: Accounts) : NodeWizardService {
         out
     }
 
-    /** No built-in browser on iOS yet: the wizard's document step is made on a computer. */
-    // As the desktop wizard: the document is made with the Yandex account, in the sign-in window.
+    // The App Store app signs in to no service, so it makes no document with an account: the link is pasted.
     override suspend fun createDocument(fileName: String, onStep: (String) -> Unit): YandexDocument =
-        try {
-            accounts.createWizardDocument(fileName, onStep)
-        } catch (e: AccountException) {
-            throw NodeWizardException(e.message ?: "Не получилось создать документ")
-        }
+        throw NodeWizardException("Создайте документ сами и вставьте ссылку на него")
 
-    override fun cancelDocument() = accounts.cancel()
+    override fun cancelDocument() = Unit
 
     override fun close() {
         log(LogLevel.Info, "мастер: закрываю ядро")

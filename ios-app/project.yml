@@ -8,7 +8,7 @@ options:
 settings:
   base:
     MARKETING_VERSION: "1.2.0"
-    CURRENT_PROJECT_VERSION: "129"
+    CURRENT_PROJECT_VERSION: "130"
     DEVELOPMENT_TEAM: "H6KHCZK2RG"
 
 targets:
@@ -60,7 +60,13 @@ targets:
           SRC="$SRCROOT/../shared/build/generated/compose/resourceGenerator/preparedResources/commonMain/composeResources"
           DST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/compose-resources/composeResources/io.openflux.desktop.resources"
           if [ ! -d "$SRC" ]; then echo "error: $SRC missing - build the Kotlin UI first (./gradlew)"; exit 1; fi
-          mkdir -p "$DST" && cp -R "$SRC/" "$DST/"
+          rm -rf "$DST" && mkdir -p "$DST" && cp -R "$SRC/" "$DST/"
+          # No other company's logo ships in the App Store app (guidelines 4.1, 5.2.1). The shared resources
+          # carry logos the desktop and Android clients use: the ones nothing on iOS shows are removed, and
+          # a transport that runs through a service gets the neutral "link" icon under the same name.
+          D="$DST/drawable"
+          for f in ic_discord ic_gerb ic_github ic_openai ic_telegram ic_youtube; do rm -f "$D/$f.xml"; done
+          for f in ic_yandex ic_mailru ic_max; do cp "$D/ic_link.xml" "$D/$f.xml"; done
     entitlements:
       path: OpenFlux/OpenFlux.entitlements
       properties:

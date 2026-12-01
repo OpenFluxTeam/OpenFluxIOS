@@ -34,8 +34,6 @@ struct KotlinRootView: View {
 
 private struct ComposeHost: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        // Before the Kotlin side reads them: the Swift UI's profiles as links, once.
-        KotlinHooks.prepareMigration(ProfileStore())
         return MainViewControllerKt.MainViewController()
     }
 

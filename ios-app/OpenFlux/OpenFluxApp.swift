@@ -16,8 +16,7 @@ struct OpenFluxApp: App {
     }
 
     var body: some Scene {
-        // One interface: the shared Kotlin UI. The old Swift UI (ContentView) is no longer
-        // switchable from the iOS Settings app; App Review read that as a hidden mode (5.6).
+        // The app's only interface: the shared Kotlin UI.
         WindowGroup {
             KotlinRootView()
         }

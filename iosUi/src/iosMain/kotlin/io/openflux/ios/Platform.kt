@@ -15,6 +15,7 @@ import platform.Foundation.NSURL
 import platform.Foundation.timeIntervalSince1970
 import platform.Security.SecRandomCopyBytes
 import platform.Security.kSecRandomDefault
+import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UIPasteboard
 import kotlin.coroutines.resume
@@ -48,7 +49,7 @@ object IosHooks {
 }
 
 @OptIn(ExperimentalForeignApi::class)
-class IosPlatformServices : PlatformServices {
+internal class IosPlatformServices : PlatformServices {
     override val kind = PlatformKind.Ios
     override val appVersion: String =
         (NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String).orEmpty()
@@ -58,18 +59,6 @@ class IosPlatformServices : PlatformServices {
     override val systemProxySupported = false
     override val fullTunnelSupported = true
     override val elevated = false
-    // TestFlight / the App Store update the app, and buying a digital service in an
-    // iOS app may go only through Apple: neither is offered here.
-    override val selfUpdates = false
-    override val purchasesInApp = false
-    // No OpenFlux account sign-in on iOS (App Store 5.1.1(v), 3.1.3(b)): bot connections come in as links.
-    override val accountSignInInApp = false
-    // The iOS app is a free client for one's own servers and openflux:// configs: no account screen, subscription
-    // keys, bot links or words about a paid service (App Store 3.1.1, 3.1.3).
-    override val serviceInApp = false
-    // No JS transports and no developer-mode gesture on iOS (App Store 2.5.2, 5.6): only the core's own transports.
-    override val scriptsInApp = false
-    override val developerModeInApp = false
     // Support is the public repository (About → Исходный код), not a chat.
     override val supportUrl: String? = null
     // The packet tunnel is a client only: no exit node on an iPhone.
@@ -124,6 +113,15 @@ class IosPlatformServices : PlatformServices {
                 }
             }
         }
+    }
+
+    // "Поделиться": the system share sheet with the link as text.
+    override val shareSupported = true
+    override fun shareText(text: String): Boolean {
+        var top = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return false
+        while (true) top = top.presentedViewController ?: break
+        top.presentViewController(UIActivityViewController(activityItems = listOf(text), applicationActivities = null), animated = true, completion = null)
+        return true
     }
 
     override fun now(): Long = (NSDate().timeIntervalSince1970 * 1000).toLong()

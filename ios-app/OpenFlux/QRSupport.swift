@@ -1,21 +1,6 @@
 import SwiftUI
 import UIKit
 import AVFoundation
-import CoreImage.CIFilterBuiltins
-
-// MARK: - QR generation
-
-/// Render a string as a crisp QR image (nil if it can't be built).
-func makeQRImage(_ string: String) -> UIImage? {
-    let filter = CIFilter.qrCodeGenerator()
-    filter.message = Data(string.utf8)
-    filter.correctionLevel = "M"
-    guard let out = filter.outputImage else { return nil }
-    let scaled = out.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
-    let ctx = CIContext()
-    guard let cg = ctx.createCGImage(scaled, from: scaled.extent) else { return nil }
-    return UIImage(cgImage: cg)
-}
 
 // MARK: - QR scanning (camera)
 
@@ -115,64 +100,5 @@ final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate 
         handled = true
         session.stopRunning()
         onScan?(s)
-    }
-}
-
-// MARK: - Share a profile as a QR
-
-/// Sheet showing a profile's OFLUX1 config as a QR + copyable text.
-struct ShareQRView: View {
-    let profile: Profile
-    @Environment(\.dismiss) private var dismiss
-    @State private var copied = false
-
-    var body: some View {
-        NavigationView {
-            VStack(spacing: 20) {
-                // Сначала общий стандарт openflux://v1 — его понимают CLI и
-                // Android. OFLUX1 остаётся запасным, чтобы старые сборки iOS
-                // всё ещё могли считать наш QR.
-                if let s = ShareLink.encode(profile: profile) ?? makeOFLUXString(profile),
-                   let img = makeQRImage(s) {
-                    Text(profile.name).font(.headline)
-                    Image(uiImage: img)
-                        .interpolation(.none)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 260, maxHeight: 260)
-                        .padding(12)
-                        .background(Color.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    Button {
-                        UIPasteboard.general.string = s
-                        copied = true
-                    } label: {
-                        Label(copied ? "Скопировано" : "Скопировать OFLUX1", systemImage: copied ? "checkmark" : "doc.on.doc")
-                    }
-                    .buttonStyle(.bordered)
-                    Text(s)
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                        .textSelection(.enabled)
-                        .padding(.horizontal)
-                } else {
-                    Text("Для этого профиля нельзя сформировать ссылку (нужен документный транспорт).")
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding()
-                }
-                Spacer()
-            }
-            .padding()
-            .navigationTitle("QR конфигурации")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") { dismiss() }
-                }
-            }
-        }
-        .navigationViewStyle(.stack)
     }
 }

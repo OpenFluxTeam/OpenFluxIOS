@@ -38,7 +38,7 @@ import platform.Foundation.NSUserDefaults
  * hands the upload's progress to [onProgress].
  */
 @OptIn(ExperimentalForeignApi::class)
-class IosPhpTransport : PhpCallTransport {
+internal class IosPhpTransport : PhpCallTransport {
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Mutex()
 
@@ -74,36 +74,4 @@ class IosPhpTransport : PhpCallTransport {
         }
 
     override fun close() = OpenFluxPhpCancel()
-}
-
-/**
- * The Swift UI's profiles, brought over once: Swift leaves each as an
- * `openflux://` link (its own ShareLink.encode, secret included) under
- * "kmp.migrate" before it first shows this UI; they are read like any imported
- * link. MAX profiles have no link and stay behind.
- */
-object SwiftProfileMigration {
-    @Serializable
-    private data class Entry(val name: String, val link: String, val selected: Boolean = false)
-
-    private const val PENDING = "kmp.migrate"
-    private const val DONE = "kmp.migrated"
-
-    suspend fun run(profiles: ProfileRepository, codec: CoreShareLinkCodec, now: Long, select: (String) -> Unit) {
-        val defaults = NSUserDefaults.standardUserDefaults
-        if (defaults.boolForKey(DONE)) return
-        val raw = defaults.stringForKey(PENDING) ?: return
-        val entries = runCatching { Json.decodeFromString(ListSerializer(Entry.serializer()), raw) }.getOrDefault(emptyList())
-        val known = profiles.profiles.value.map { it.name }.toSet()
-        for (e in entries) {
-            val config = runCatching { codec.decode(e.link) }.getOrNull() ?: continue
-            val made = runCatching { Profile.fromShare(config, profiles.newId(), now, ProfileSource.Link) }.getOrNull() ?: continue
-            val p = made.copy(name = e.name.ifBlank { made.name })
-            if (p.name in known) continue
-            profiles.upsert(p)
-            if (e.selected) select(p.id)
-        }
-        defaults.setBool(true, DONE)
-        defaults.removeObjectForKey(PENDING)
-    }
 }

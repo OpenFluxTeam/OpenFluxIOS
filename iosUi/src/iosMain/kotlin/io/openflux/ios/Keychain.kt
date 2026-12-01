@@ -43,7 +43,7 @@ import platform.Security.kSecValueData
  * VPN profile's providerConfiguration carries only the id, never the secret.
  */
 @OptIn(ExperimentalForeignApi::class)
-object SharedKeychain {
+internal object SharedKeychain {
     private const val SERVICE = "openflux.encryption"
     private const val GROUP = "H6KHCZK2RG.com.pnonetwork.openflux"
 

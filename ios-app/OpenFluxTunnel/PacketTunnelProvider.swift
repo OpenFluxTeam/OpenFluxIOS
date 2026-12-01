@@ -18,8 +18,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     yandex.net
     captcha-api.yandex.ru
     smartcaptcha.yandexcloud.net
-    passport.yandex.ru
-    passport.yandex.com
     """
 
     /// Чистая статика страницы капчи (скрипты/стили) — НЕ привязана к IP.
@@ -182,25 +180,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // умолчанию ядро в каждом процессе на LevelDebug (строка на пакет). Это
         // процессор и мусор в памяти на каждом пакете при лимите NE в 50 МБ.
         OpenFluxSetDebug((conf["debug"] as? String) == "1" ? 1 : 0)
-
-        // Куки капчи, пройденной с выключенным туннелем. Отдаём ДО старта, чтобы
-        // первый же запрос к документу пошёл с ними и не упёрся в ту же капчу.
-        let savedCookies = Secrets.captchaCookies() ?? ""
-        savedCookies.withCString { c in
-            OpenFluxSetInitialCookies(UnsafeMutablePointer(mutating: c))
-        }
-
-        // Хранилище кук ядра: пройденные проверки и куки входа в аккаунты. Файл —
-        // в контейнере расширения; куки аккаунтов приходят от приложения через
-        // общий Keychain и перекрывают сохранённые (как CookieStoreSeeder на
-        // десктопе). Ядро читает файл на старте и подставляет куки носителям.
-        if let path = Self.prepareCookieStore() {
-            path.withCString { p in
-                if OpenFluxSetCookieStore(UnsafeMutablePointer(mutating: p)) != 0 {
-                    NSLog("OpenFlux: cookie store not usable")
-                }
-            }
-        }
 
         // Override the DNS-over-TLS upstream if the user configured one (empty =
         // built-in defaults). Must run in the extension process before start.
@@ -371,25 +350,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         completionHandler()
     }
 
-    /// The core's cookie store file with the signed-in accounts' cookies merged in; nil when it cannot be written.
-    static func prepareCookieStore() -> String? {
-        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let file = dir.appendingPathComponent("cookies.json")
-        var store = (try? Data(contentsOf: file))
-            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [String: String]] } ?? [:]
-        if let text = Secrets.accountCookieStore(), let data = text.data(using: .utf8),
-           let accounts = try? JSONSerialization.jsonObject(with: data) as? [String: [String: String]] {
-            for (key, jar) in accounts {
-                store[key, default: [:]].merge(jar) { _, account in account }
-            }
-        }
-        guard let out = try? JSONSerialization.data(withJSONObject: store),
-              (try? out.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil
-        else { return nil }
-        return file.path
-    }
-
     // MARK: - Log relay to the app
     //
     // OpenFluxReadLog() DRAINS the Go ring buffer, so it must be called from one
@@ -548,9 +508,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 completionHandler?(out.data(using: .utf8) ?? Data())
             }
 
-        // The core lives in THIS process, so only the extension can see that a
-        // SmartCaptcha is pending — and only it can hand the solved cookies to
-        // the transport. The app drives the WebView and relays through here.
         // Traffic for the app: "up\tdown\tcarrier" (bytes since the tunnel started).
         case "stats":
             var carrier = ""
@@ -565,58 +522,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             OpenFluxSetDebug(cmd == "debug1" ? 1 : 0)
             completionHandler?(Data())
 
-        case "remotecaptcha":
-            var url = ""
-            if let c = OpenFluxRemoteCaptchaPending() {
-                url = String(cString: c)
-                OpenFluxFreeString(c)
-            }
-            completionHandler?(url.data(using: .utf8) ?? Data())
-
-        case "captchaproxy":
-            // Loopback HTTP proxy for a check «за узел»: the WebView must route
-            // the page through it so it leaves from the node's IP.
-            var addr = ""
-            if let c = OpenFluxRemoteCaptchaProxy() {
-                addr = String(cString: c)
-                OpenFluxFreeString(c)
-            }
-            completionHandler?(addr.data(using: .utf8) ?? Data())
-
-        case "captcha":
-            var url = ""
-            if let c = OpenFluxCaptchaPending() {
-                url = String(cString: c)
-                OpenFluxFreeString(c)
-            }
-            completionHandler?(url.data(using: .utf8) ?? Data())
-
         default:
-            if cmd.hasPrefix("offer:") {
-                let raw = String(cmd.dropFirst("offer:".count))
-                let n = raw.withCString { OpenFluxOfferCaptchaCookies(UnsafeMutablePointer(mutating: $0)) }
-                completionHandler?("\(n)".data(using: .utf8) ?? Data())
-                return
-            }
-            // «Передать вход ноде»: "exitcookies:<типы через запятую>\n<Cookie-заголовок>".
-            if cmd.hasPrefix("exitcookies:") {
-                let body = cmd.dropFirst("exitcookies:".count)
-                let parts = body.split(separator: "\n", maxSplits: 1).map(String.init)
-                var out = "нет cookies"
-                if parts.count == 2, let c = parts[0].withCString({ t in parts[1].withCString { k in
-                    OpenFluxOfferExitCookies(UnsafeMutablePointer(mutating: t), UnsafeMutablePointer(mutating: k)) } }) {
-                    out = String(cString: c)
-                    OpenFluxFreeString(c)
-                }
-                completionHandler?(out.data(using: .utf8) ?? Data())
-                return
-            }
-            if cmd.hasPrefix("cookies:") {
-                let raw = String(cmd.dropFirst("cookies:".count))
-                let n = raw.withCString { OpenFluxApplyCaptchaCookies(UnsafeMutablePointer(mutating: $0)) }
-                completionHandler?("\(n)".data(using: .utf8) ?? Data())
-                return
-            }
             completionHandler?(Data())
         }
     }
@@ -625,7 +531,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// excludedRoutes so those domains go direct — even on foreign CDN IPs not in
     /// the GeoIP RU set. Batched: settings are re-applied at most once per tick
     /// and only when a new IP appeared, so steady-state churn is zero. Re-applying
-    /// tunnel settings does not touch the Go transport (the covert WebSocket), so
+    /// tunnel settings does not touch the Go transport, so
     /// it never trips the reasserting monitor.
     private func startGeoSiteMonitor() {
         DispatchQueue.main.async {
