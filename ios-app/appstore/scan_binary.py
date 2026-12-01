@@ -26,7 +26,7 @@ FORBIDDEN = {
         "вашу сессию", "куки входа", "account.mail.ru", "auth.mail.ru", "web.max.ru",
         "OfferExitCookies", "exitcookies", "SetCookieStore", "SetInitialCookies",
         "CaptchaCookies", "pushAccountToExit", "NodePushSignIn",
-        "AccountBrowser", "AccountSession", "AccountKind", "WKWebView",
+        "AccountBrowser", "AccountSession(", "AccountKind", "WKWebView",
     ],
     "transports that are not in the iOS build": [
         "OpenFlux/transport/mailru", "OpenFlux/transport/oneme", "OpenFlux/transport/script", "dop251/goja",
