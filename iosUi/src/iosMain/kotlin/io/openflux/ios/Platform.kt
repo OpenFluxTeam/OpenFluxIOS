@@ -33,6 +33,9 @@ object IosHooks {
     /** A photo picked from the library, read for a QR code; the text in it. */
     var pickQrPhoto: ((callback: (String?) -> Unit) -> Unit)? = null
 
+    /** A bounded UTF-8 configuration read by the iOS document picker. */
+    var pickImportDocument: ((callback: (String?) -> Unit) -> Unit)? = null
+
     /** A QR code of the text: its modules row by row, "1" dark, "0" light, rows joined by "\n". */
     var qrRows: ((String) -> String?)? = null
 
@@ -56,7 +59,8 @@ class IosPlatformServices : PlatformServices {
         (NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleVersion") as? String)?.let { "в сборке $it" }.orEmpty()
     override val clientRepo: String = "OpenFluxTeam/OpenFluxIOS"
     override val systemProxySupported = false
-    override val fullTunnelSupported = true
+    // The system VPN is the fixed mode, so there is no full-tunnel toggle.
+    override val fullTunnelSupported = false
     override val elevated = false
     // TestFlight / the App Store update the app, and buying a digital service in an
     // iOS app may go only through Apple: neither is offered here.
@@ -85,6 +89,11 @@ class IosPlatformServices : PlatformServices {
     override val cameraScanSupported: Boolean get() = IosHooks.scanQr != null
     override suspend fun scanQr(): String? = withContext(Dispatchers.Main) {
         val hook = IosHooks.scanQr ?: return@withContext null
+        suspendCoroutine { c -> hook { c.resume(it) } }
+    }
+
+    override suspend fun pickImportText(): String? = withContext(Dispatchers.Main) {
+        val hook = IosHooks.pickImportDocument ?: return@withContext null
         suspendCoroutine { c -> hook { c.resume(it) } }
     }
 

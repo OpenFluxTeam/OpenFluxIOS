@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PhotosUI
+import UniformTypeIdentifiers
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import OpenFluxUI
@@ -14,6 +15,7 @@ enum KotlinHooks {
         // Kotlin's (String?) -> Unit comes over as returning KotlinUnit.
         hooks.scanQr = { done in DispatchQueue.main.async { presentScanner { _ = done($0) } } }
         hooks.pickQrPhoto = { done in DispatchQueue.main.async { presentPhotoPicker { _ = done($0) } } }
+        hooks.pickImportDocument = { done in DispatchQueue.main.async { presentImportDocument { _ = done($0) } } }
         hooks.qrRows = { text in qrRows(text) }
         hooks.qrFromPasteboardImage = { UIPasteboard.general.image.flatMap(readQR) }
         hooks.lastTunnelReport = { Secrets.neDiag() }
@@ -75,16 +77,56 @@ enum KotlinHooks {
             picker.dismiss(animated: true)
             let finish = done
             done = nil
-            guard let item = results.first?.itemProvider, item.canLoadObject(ofClass: UIImage.self) else {
-                finish?(nil); return
-            }
+            guard let item = results.first?.itemProvider else { finish?(nil); return }
+            guard item.canLoadObject(ofClass: UIImage.self) else { finish?(""); return }
             item.loadObject(ofClass: UIImage.self) { obj, _ in
                 let text = (obj as? UIImage).flatMap(KotlinHooks.readQR)
-                DispatchQueue.main.async { finish?(text) }
+                DispatchQueue.main.async { finish?(text ?? "") }
             }
         }
     }
     private static var picker: PickerDelegate?
+
+    private final class DocumentDelegate: NSObject, UIDocumentPickerDelegate {
+        var done: ((String?) -> Void)?
+
+        private func finish(_ text: String?) {
+            let callback = done
+            done = nil
+            callback?(text)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            finish(nil)
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first else { finish(nil); return }
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                let limit = 64 * 1024
+                let data = try handle.read(upToCount: limit + 1) ?? Data()
+                finish(data.count <= limit ? String(data: data, encoding: .utf8) ?? "" : "")
+            } catch {
+                finish("")
+            }
+        }
+    }
+    private static var documentPicker: DocumentDelegate?
+
+    private static func presentImportDocument(_ done: @escaping (String?) -> Void) {
+        guard let top = topController() else { done(nil); return }
+        let types = [UTType.plainText, .json] + ["openflux", "conf", "key"].compactMap { UTType(filenameExtension: $0) }
+        let vc = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        let delegate = DocumentDelegate()
+        delegate.done = done
+        documentPicker = delegate
+        vc.delegate = delegate
+        top.present(vc, animated: true)
+    }
 
     private static func presentPhotoPicker(_ done: @escaping (String?) -> Void) {
         var config = PHPickerConfiguration()

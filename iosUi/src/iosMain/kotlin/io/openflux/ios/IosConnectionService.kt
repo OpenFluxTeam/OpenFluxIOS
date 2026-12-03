@@ -101,6 +101,8 @@ class IosConnectionService(
     private var lineId = 0L
     /** A stop asked for here (disconnect, or a restart onto another profile): not a failure to explain. */
     private var stopping = false
+    private var preparing = false
+    private var cancelStart = false
 
     init {
         NSNotificationCenter.defaultCenter.addObserverForName(NEVPNStatusDidChangeNotification, null, NSOperationQueue.mainQueue) { _ ->
@@ -108,6 +110,7 @@ class IosConnectionService(
         }
         NETunnelProviderManager.loadAllFromPreferencesWithCompletionHandler { list, _ ->
             scope.launch {
+                if (preparing || stopping) return@launch
                 manager = list?.firstOrNull() as? NETunnelProviderManager
                 val conf = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
                 val id = conf?.get("kmpProfileId") as? String
@@ -124,6 +127,7 @@ class IosConnectionService(
     }
 
     override fun connect(profile: Profile, mode: ConnectionMode?) {
+        if (preparing || _state.value is ConnectionState.Disconnecting) return
         if (mode != null && mode != ConnectionMode.Client) {
             _state.value = ConnectionState.Failed(profile, "На iPhone — только подключение к узлу")
             return
@@ -136,6 +140,8 @@ class IosConnectionService(
         }
         active = profile
         since = now()
+        preparing = true
+        cancelStart = false
         _state.value = ConnectionState.Connecting(profile, ConnectionMode.Client, since)
         val uuid = SharedKeychain.uuidFor(profile.id)
         if (!profile.stream && !SharedKeychain.setSecret(uuid, profile.secret)) {
@@ -144,8 +150,11 @@ class IosConnectionService(
         val conf = providerConfiguration(profile, uuid)
         TunnelCookies.hand(profile, sessions())
         scope.launch {
+            var started = false
             try {
                 val m = loadManager() ?: NETunnelProviderManager()
+                manager = m
+                if (cancelStart) return@launch
                 // A tunnel already up (started by the Swift UI, or on demand) keeps the
                 // configuration it started with: saving a new one does not restart it and
                 // startVPNTunnel on a running tunnel does nothing. Stop it first.
@@ -160,6 +169,7 @@ class IosConnectionService(
                         delay(200); waited += 200
                     }
                 }
+                if (cancelStart) return@launch
                 val proto = NETunnelProviderProtocol()
                 proto.providerBundleIdentifier = "com.pnonetwork.openflux.tunnel"
                 proto.serverAddress = "OpenFlux"
@@ -167,22 +177,37 @@ class IosConnectionService(
                 m.protocolConfiguration = proto
                 m.localizedDescription = "OpenFlux"
                 m.enabled = true
-                // As the Swift UI: iOS brings the tunnel back when it drops.
-                m.onDemandEnabled = true
+                // Keep automatic start off until the user-requested start has crossed the save.
+                m.onDemandEnabled = false
                 m.onDemandRules = listOf(NEOnDemandRuleConnect())
                 save(m)
-                manager = m
+                if (cancelStart) return@launch
                 stopping = false
-                memScoped {
+                started = memScoped {
                     val err = alloc<ObjCObjectVar<NSError?>>()
                     if (!m.connection.startVPNTunnelAndReturnError(err.ptr)) {
                         fail(profile, "VPN не запустился: ${err.value?.localizedDescription ?: "неизвестная ошибка"}")
+                        false
                     } else {
                         note("Подключаюсь через «${profile.name}»")
+                        true
                     }
                 }
+                if (started) {
+                    m.onDemandEnabled = true
+                    runCatching { save(m) }.onFailure { note("Не удалось включить автоматическое восстановление VPN", LogLevel.Warning) }
+                }
             } catch (e: Exception) {
-                fail(profile, e.message ?: "VPN не запустился")
+                if (!cancelStart) fail(profile, e.message ?: "VPN не запустился")
+            } finally {
+                if (cancelStart) manager?.let { stopManager(it) }
+                preparing = false
+                if (cancelStart) {
+                    if (manager?.connection?.status?.let(::isUp) == true) refresh()
+                    else _state.value = ConnectionState.Idle
+                } else if (started) {
+                    refresh()
+                }
             }
         }
     }
@@ -233,20 +258,35 @@ class IosConnectionService(
     }
 
     override fun disconnect() {
-        val m = manager ?: return
+        if (!preparing && manager == null) return
         active?.let { _state.value = ConnectionState.Disconnecting(it) }
         stopping = true
-        // On-demand off first, or iOS would bring the tunnel straight back.
-        m.onDemandEnabled = false
-        m.saveToPreferencesWithCompletionHandler { _ ->
-            m.loadFromPreferencesWithCompletionHandler { _ -> m.connection.stopVPNTunnel() }
+        if (preparing) {
+            cancelStart = true
+            return
+        }
+        val m = manager ?: return
+        scope.launch {
+            stopManager(m)
+            refresh()
         }
     }
 
+    private suspend fun stopManager(m: NETunnelProviderManager) {
+        // On-demand off first, or iOS would bring the tunnel straight back.
+        if (m.onDemandEnabled) {
+            m.onDemandEnabled = false
+            runCatching { save(m) }.onFailure { note("Не удалось выключить автоматическое восстановление VPN", LogLevel.Warning) }
+        }
+        m.connection.stopVPNTunnel()
+    }
+
     private fun refresh() {
+        if (preparing) return
         val status: NEVPNStatus = manager?.connection?.status ?: return
         val p = active
-        // A new start (ours, or iOS on demand) after a stop asked for here: its failure is news again.
+        if (stopping && _state.value is ConnectionState.Disconnecting && isUp(status)) return
+        // A later start from iOS settings should report its own failures.
         if (status == NEVPNStatusConnecting) stopping = false
         _state.value = when {
             p == null -> if (status == NEVPNStatusConnected) _state.value else ConnectionState.Idle
